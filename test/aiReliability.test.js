@@ -201,3 +201,39 @@ test('empty or not-yet-processed input does not trigger the fallback message', a
   assert.equal(aiCalls, 0);
   assert.equal(sent.length, 0);
 });
+
+
+test('AI retries timeout errors and succeeds on the next attempt', async () => {
+  let calls = 0;
+  const logs = [];
+  const service = createAiService({
+    client: {
+      chat: {
+        completions: {
+          create: async () => {
+            calls += 1;
+            if (calls === 1) {
+              const error = new Error('request timed out');
+              error.name = 'APIConnectionTimeoutError';
+              throw error;
+            }
+            return { choices: [{ message: { content: 'Pulih setelah timeout' } }] };
+          },
+        },
+      },
+    },
+    memoryStore: createMemoryStore(),
+    legacySessionStore: createLegacySessionStore(),
+    retryDelayMs: 0,
+    log: async (event, jid, details) => logs.push({ event, jid, details }),
+  });
+
+  try {
+    assert.equal(await service.getReply('customer', 'Pertanyaan'), 'Pulih setelah timeout');
+    assert.equal(calls, 2);
+    assert.equal(logs[0].event, 'ai_request_retry');
+    assert.equal(logs[0].details.errorMessage, 'Request timed out');
+  } finally {
+    service.dispose();
+  }
+});
