@@ -72,7 +72,8 @@ function createCustomerMemoryStore(options = {}) {
 
   function touchCustomer(jid, name, timestamp = clock()) {
     if (!jid) return false;
-    const safeName = typeof name === 'string' ? name.trim().slice(0, 100) : null;
+    const candidate = typeof name === 'string' ? name.trim().slice(0, 100) : null;
+    const safeName = candidate && !containsSensitiveData(candidate) ? candidate : null;
     upsertProfile.run(jid, safeName, timestamp);
     return true;
   }
