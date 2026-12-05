@@ -176,11 +176,5 @@ module.exports = {
   askAI: async ({ jid, prompt, systemPrompt }) => defaultService.getReply(jid, prompt, systemPrompt),
   recordIncomingMessage: defaultService.recordIncomingMessage,
   recordOutgoingMessage: defaultService.recordOutgoingMessage,
-  memoryStore: defaultService.memoryStore,
-  clearHistory: (jid) => {
-    // Individual early deletion is intentionally not exposed until its customer-facing flow is approved.
-    const db = defaultService.memoryStore;
-    if (!db) return false;
-    return db.deleteCustomer?.(jid) || false;
-  },
+  memoryStore: defaultService.memoryStore
 };
