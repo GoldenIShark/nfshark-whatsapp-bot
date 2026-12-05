@@ -3,6 +3,7 @@ const dotenv = require('dotenv');
 const path = require('node:path');
 const { PACKAGES } = require('./packageService');
 const { createCustomerMemoryStore } = require('./customerMemoryStore');
+const { createAiSessionStore } = require('./aiSessionStore');
 const { logBot } = require('./systemLog');
 
 dotenv.config();
@@ -10,6 +11,7 @@ dotenv.config();
 const FALLBACK_MESSAGE =
   'Maaf, layanan AI sedang mengalami kendala. Silakan coba kembali beberapa saat lagi atau hubungi admin NFShark.';
 const CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const LEGACY_SESSION_TIMEOUT_MS = 3 * 60 * 1000;
 const DEFAULT_CONFIG = {
   apiKey: process.env.OPENAI_API_KEY || '',
   baseURL: process.env.OPENAI_BASE_URL || 'https://api.freeaiapikey.com/v1',
@@ -45,9 +47,14 @@ function createAiService(options = {}) {
     timeZone: options.timeZone || process.env.CUSTOMER_MEMORY_TIME_ZONE || 'Asia/Jakarta',
     clock: options.clock,
   });
+  const legacySessionStore = options.legacySessionStore || createAiSessionStore({
+    directory: path.resolve(process.cwd(), 'log', 'sesi'),
+    timeoutMs: LEGACY_SESSION_TIMEOUT_MS,
+  });
   const logger = options.log || logBot;
   const queues = new Map();
   let cleanupTimer = null;
+  let legacyCleanupTimer = null;
 
   async function writeLog(event, jid, details = {}) {
     try {
@@ -152,6 +159,21 @@ function createAiService(options = {}) {
     } catch {
       // Cleanup is best-effort; a database error must not stop the bot.
     }
+    try {
+      legacySessionStore.cleanupExpired();
+    } catch {
+      // Remove expired JSON sessions left by the previous implementation.
+    }
+    if (!legacyCleanupTimer) {
+      legacyCleanupTimer = setTimeout(() => {
+        try {
+          legacySessionStore.cleanupExpired();
+        } catch {
+          // Legacy cleanup is best-effort.
+        }
+      }, LEGACY_SESSION_TIMEOUT_MS);
+      legacyCleanupTimer.unref?.();
+    }
     if (!cleanupTimer) {
       cleanupTimer = setInterval(() => {
         try {
@@ -167,7 +189,10 @@ function createAiService(options = {}) {
   function dispose() {
     queues.clear();
     if (cleanupTimer) clearInterval(cleanupTimer);
+    if (legacyCleanupTimer) clearTimeout(legacyCleanupTimer);
     cleanupTimer = null;
+    legacyCleanupTimer = null;
+    legacySessionStore.dispose?.();
     memoryStore.close?.();
   }
 
@@ -189,6 +214,7 @@ const defaultService = createAiService();
 module.exports = {
   FALLBACK_MESSAGE,
   CLEANUP_INTERVAL_MS,
+  LEGACY_SESSION_TIMEOUT_MS,
   createAiService,
   getReply: defaultService.getReply,
   askAI: async ({ jid, prompt, systemPrompt }) => defaultService.getReply(jid, prompt, systemPrompt),
