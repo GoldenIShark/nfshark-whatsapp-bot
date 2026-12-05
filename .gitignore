@@ -157,3 +157,8 @@ vite.config.ts.timestamp-*
 .nx/migrate-runs
 auth_info/
 log/
+
+# Persistent customer memory database (never commit customer data)
+data/*.sqlite
+data/*.sqlite-shm
+data/*.sqlite-wal
