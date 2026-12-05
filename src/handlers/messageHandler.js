@@ -3,6 +3,7 @@ const packageService = require('../services/packageService');
 const { createConversationSessionManager } = require('../services/conversationSession');
 const { getMessageInput, getRawMessageText } = require('../utils/messageParser');
 const { isWebsiteTopic, isBotPrefix, extractBotQuestion, handleAiMessage } = require('../services/aiHandler');
+const aiMemory = require('../services/aiService');
 const { logBot } = require('../services/systemLog');
 
 const seenMessageIds = new Set();
@@ -39,6 +40,7 @@ async function sendSelectionResponse(sock, jid, selection) {
 
 async function handleMessageUpsert(sock, { messages }, sessionManager, dependencies = {}) {
   const logger = dependencies.logBot || logBot;
+  const memory = dependencies.aiService || aiMemory;
   const seenIds = dependencies.seenMessageIds || seenMessageIds;
   for (const msg of messages || []) {
     let from;
@@ -66,6 +68,10 @@ async function handleMessageUpsert(sock, { messages }, sessionManager, dependenc
       sessionManager?.refresh(from);
       const input = getMessageInput(msg.message);
       const rawText = getRawMessageText(msg.message);
+      const incomingText = String(rawText || input.text || '').trim();
+      if (incomingText && typeof memory.recordIncomingMessage === 'function') {
+        memory.recordIncomingMessage(from, incomingText, msg.pushName);
+      }
 
       if (input.selection) {
         await sendSelectionResponse(sock, from, input.selection);
@@ -129,6 +135,17 @@ async function handleMessageUpsert(sock, { messages }, sessionManager, dependenc
 
 function registerMessageHandler(sock, sessionOptions) {
   const sessionManager = createConversationSessionManager(sock, sessionOptions);
+  const originalSendMessage = sock.sendMessage.bind(sock);
+  const memory = aiMemory;
+
+  sock.sendMessage = async (jid, content, ...args) => {
+    const result = await originalSendMessage(jid, content, ...args);
+    if (typeof jid === 'string' && !jid.endsWith('@g.us') && typeof content?.text === 'string') {
+      memory.recordOutgoingMessage(jid, content.text);
+    }
+    return result;
+  };
+
   const handleUpdate = (update) => {
     handleMessageUpsert(sock, update, sessionManager).catch((err) => {
       console.error('Gagal memproses pembaruan pesan:', err.message);
@@ -139,6 +156,7 @@ function registerMessageHandler(sock, sessionOptions) {
 
   return () => {
     sessionManager.dispose();
+    sock.sendMessage = originalSendMessage;
     sock.ev.off?.('messages.upsert', handleUpdate);
   };
 }
