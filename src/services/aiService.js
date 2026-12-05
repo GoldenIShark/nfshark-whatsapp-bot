@@ -186,5 +186,6 @@ module.exports = {
   askAI: async ({ jid, prompt, systemPrompt }) => defaultService.getReply(jid, prompt, systemPrompt),
   recordIncomingMessage: defaultService.recordIncomingMessage,
   recordOutgoingMessage: defaultService.recordOutgoingMessage,
-  memoryStore: defaultService.memoryStore
+  touchCustomer: defaultService.touchCustomer,
+  memoryStore: defaultService.memoryStore,
 };
