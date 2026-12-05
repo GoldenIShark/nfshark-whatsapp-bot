@@ -52,6 +52,8 @@ function createAiService(options = {}) {
     timeoutMs: LEGACY_SESSION_TIMEOUT_MS,
   });
   const logger = options.log || logBot;
+  const retryDelayMs = Number.isFinite(options.retryDelayMs) ? Math.max(0, options.retryDelayMs) : 2000;
+  const maxRetries = 2;
   const queues = new Map();
   let cleanupTimer = null;
   let legacyCleanupTimer = null;
@@ -62,6 +64,32 @@ function createAiService(options = {}) {
     } catch {
       // Logging must not interrupt an AI request.
     }
+  }
+
+  function getSafeErrorDetails(error, attempt) {
+    const statusCode = Number.isInteger(error?.status) ? error.status : undefined;
+    const errorType = typeof error?.name === 'string' ? error.name.slice(0, 80) : 'Error';
+    let errorMessage = typeof error?.message === 'string' ? error.message : 'Unknown AI request error';
+    errorMessage = errorMessage
+      .replace(/Bearer\\s+\\S+/gi, 'Bearer [REDACTED]')
+      .replace(/(?:sk-[A-Za-z0-9_-]{8,}|api[_-]?key\\s*[:=]\\s*[^\\s,;]+)/gi, '[REDACTED]')
+      .replace(/https?:\\/\\/[^\\s?]+\\?[^\\s]+/gi, '[URL REDACTED]')
+      .replace(/[\\r\\n\\t]+/g, ' ')
+      .slice(0, 180);
+    return { ...(statusCode ? { statusCode } : {}), errorType, errorMessage, attempt };
+  }
+
+  function isRetryableError(error) {
+    const status = Number.isInteger(error?.status) ? error.status : 0;
+    if (status === 429 || (status >= 500 && status <= 599)) return true;
+    const name = String(error?.name || '');
+    const code = String(error?.code || '');
+    return /timeout|timed.?out|abort/i.test(name)
+      || /timeout|timed.?out|abort|ECONNRESET|ECONNABORTED|EAI_AGAIN|UND_ERR_CONNECT_TIMEOUT/i.test(code);
+  }
+
+  function wait(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
   async function getReply(jid, prompt, systemPrompt) {
@@ -97,25 +125,32 @@ function createAiService(options = {}) {
         ...history,
       ];
 
-      try {
-        const response = await client.chat.completions.create({
-          model: config.model,
-          messages,
-          max_tokens: 512,
-        }, { timeout: config.timeoutMs });
-        const answer = response?.choices?.[0]?.message?.content?.trim();
-        if (!answer) {
-          await writeLog('ai_response_empty', jid, {});
+      for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
+        try {
+          const response = await client.chat.completions.create({
+            model: config.model,
+            messages,
+            max_tokens: 512,
+          }, { timeout: config.timeoutMs });
+          const answer = response?.choices?.[0]?.message?.content?.trim();
+          if (!answer) {
+            await writeLog('ai_response_empty', jid, {});
+            return null;
+          }
+          return answer;
+        } catch (error) {
+          const details = getSafeErrorDetails(error, attempt);
+          const shouldRetry = attempt <= maxRetries && isRetryableError(error);
+          if (shouldRetry) {
+            await writeLog('ai_request_retry', jid, details);
+            await wait(retryDelayMs);
+            continue;
+          }
+          await writeLog('ai_request_failed', jid, details);
           return null;
         }
-        return answer;
-      } catch (error) {
-        await writeLog('ai_request_failed', jid, {
-          statusCode: Number.isInteger(error?.status) ? error.status : undefined,
-          errorType: typeof error?.name === 'string' ? error.name : 'Error',
-        });
-        return null;
       }
+      return null;
     });
 
     queues.set(jid, operation);
