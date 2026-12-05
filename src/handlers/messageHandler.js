@@ -121,15 +121,7 @@ async function handleMessageUpsert(sock, { messages }, sessionManager, dependenc
         continue;
       }
 
-      // 1. Topik website/NFShark atau indikasi anggaran untuk pemesanan website
-      if (isWebsiteTopic(rawText) || isWebsiteBudgetInquiry(rawText)) {
-        await handleAiMessage({ sock, jid: from, text: rawText.trim() }, {
-          aiService: dependencies.aiService,
-          logBot: logger,
-        });
-        continue;
-      }
-      // 2. Awalan khusus @bot
+      // Awalan @bot diproses lebih dahulu agar prefix selalu dihapus sebelum dikirim ke AI.
       if (isBotPrefix(rawText)) {
         const pertanyaan = extractBotQuestion(rawText);
         if (pertanyaan.length > 0) {
@@ -138,7 +130,16 @@ async function handleMessageUpsert(sock, { messages }, sessionManager, dependenc
             logBot: logger,
           });
         }
-        // Jika hanya @bot tanpa pertanyaan, abaikan
+        // Jika hanya @bot tanpa pertanyaan, abaikan tanpa fallback.
+        continue;
+      }
+
+      // Pesan tentang website/NFShark dan indikasi anggaran pemesanan website tidak memerlukan @bot.
+      if (isWebsiteTopic(rawText) || isWebsiteBudgetInquiry(rawText)) {
+        await handleAiMessage({ sock, jid: from, text: rawText.trim() }, {
+          aiService: dependencies.aiService,
+          logBot: logger,
+        });
         continue;
       }
       // 3. Di luar cakupan: abaikan tanpa balasan
