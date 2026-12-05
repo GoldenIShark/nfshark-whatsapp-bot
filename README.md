@@ -39,7 +39,9 @@ proot-distro login ubuntu
 
 Setelah masuk ke Ubuntu, jalankan perintah `apt` di atas.
 
-### 2. Pasang Node.js 22
+### 2. Pasang Node.js 22 LTS
+
+Pasang dan aktifkan Node.js 22 LTS menggunakan nvm:
 
 ```bash
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
@@ -47,9 +49,12 @@ source ~/.bashrc
 nvm install 22
 nvm use 22
 node -v
+npm -v
 ```
 
-Pastikan versinya minimal `v22.5.0`. File `.nvmrc` memilih jalur Node.js 22 untuk lingkungan pengembangan proyek.
+Pastikan `node -v` menampilkan versi `v22.x` dan minimal `v22.5.0`. File `.nvmrc` berisi `22`, sehingga setelah masuk ke direktori proyek, versi yang sama dapat diaktifkan dengan `nvm use`.
+
+**Penting untuk server yang sebelumnya memakai Node.js 20:** jalankan `nvm install 22` dan `nvm use 22` pada akun pengguna yang menjalankan bot, lalu pastikan service/process manager (misalnya systemd atau PM2) memakai executable Node.js dari instalasi nvm tersebut. Setelah itu jalankan `node -v` dan `npm ci`, kemudian restart bot. Mengubah `engines` saja tidak mengganti runtime Node.js yang sudah dipakai server.
 
 ### 3. Unduh proyek
 
