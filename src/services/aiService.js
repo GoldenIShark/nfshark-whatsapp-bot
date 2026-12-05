@@ -76,7 +76,15 @@ function createAiService(options = {}) {
         await writeLog('customer_memory_read_failed', jid, {});
       }
 
-      // The current incoming text is already stored by messageHandler before this call.
+      // Keep the current question in the request even if persistence is temporarily unavailable.
+      const latest = history.at(-1);
+      const currentPrompt = String(prompt || '').trim();
+      const currentAlreadyStored = latest?.role === 'user'
+        && (latest.content === currentPrompt || latest.content === `@bot ${currentPrompt}`);
+      if (currentPrompt && !currentAlreadyStored) {
+        history.push({ role: 'user', content: currentPrompt });
+      }
+
       const messages = [
         { role: 'system', content: systemPrompt || createSystemPrompt() },
         ...history,
