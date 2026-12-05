@@ -71,9 +71,9 @@ function createAiService(options = {}) {
     const errorType = typeof error?.name === 'string' ? error.name.slice(0, 80) : 'Error';
     let errorMessage = typeof error?.message === 'string' ? error.message : 'Unknown AI request error';
     errorMessage = errorMessage
-      .replace(/Bearer\\s+\\S+/gi, 'Bearer [REDACTED]')
-      .replace(/(?:sk-[A-Za-z0-9_-]{8,}|api[_-]?key\\s*[:=]\\s*[^\\s,;]+)/gi, '[REDACTED]')
-      .replace(/https?:\\/\\/[^\\s?]+\\?[^\\s]+/gi, '[URL REDACTED]')
+      .replace(/Bearer\s+\\S+/gi, 'Bearer [REDACTED]')
+      .replace(/(?:sk-[A-Za-z0-9_-]{8,}|api[_-]?key\s*[:=]\s*[^\s,;]+)/gi, '[REDACTED]')
+      .replace(/https?:\/\/[^\s?]+\?[^\s]+/gi, '[URL REDACTED]')
       .replace(/[\\r\\n\\t]+/g, ' ')
       .slice(0, 180);
     return { ...(statusCode ? { statusCode } : {}), errorType, errorMessage, attempt };
