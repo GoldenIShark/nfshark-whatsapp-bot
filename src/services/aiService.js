@@ -70,13 +70,21 @@ function createAiService(options = {}) {
   function getSafeErrorDetails(error, attempt) {
     const statusCode = Number.isInteger(error?.status) ? error.status : undefined;
     const errorType = typeof error?.name === 'string' ? error.name.slice(0, 80) : 'Error';
-    let errorMessage = typeof error?.message === 'string' ? error.message : 'Unknown AI request error';
-    errorMessage = errorMessage
-      .replace(/Bearer\s+\\S+/gi, 'Bearer [REDACTED]')
-      .replace(/(?:sk-[A-Za-z0-9_-]{8,}|api[_-]?key\s*[:=]\s*[^\s,;]+)/gi, '[REDACTED]')
-      .replace(/https?:\/\/[^\s?]+\?[^\s]+/gi, '[URL REDACTED]')
-      .replace(/[\\r\\n\\t]+/g, ' ')
-      .slice(0, 180);
+    const code = typeof error?.code === 'string' && /^[A-Z0-9_]{2,40}$/i.test(error.code)
+      ? error.code
+      : '';
+    let errorMessage = 'AI request failed';
+    if (/timeout|timed.?out/i.test(errorType) || /timeout|timed.?out/i.test(code)) {
+      errorMessage = 'Request timed out';
+    } else if (statusCode === 429) {
+      errorMessage = 'Rate limited (HTTP 429)';
+    } else if (statusCode >= 500 && statusCode <= 599) {
+      errorMessage = 'AI provider server error';
+    } else if (code) {
+      errorMessage = 'Network error (' + code + ')';
+    } else if (statusCode) {
+      errorMessage = 'AI provider returned HTTP ' + statusCode;
+    }
     return { ...(statusCode ? { statusCode } : {}), errorType, errorMessage, attempt };
   }
 
