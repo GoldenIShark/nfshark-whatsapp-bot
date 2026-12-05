@@ -34,6 +34,7 @@ function createCustomerMemoryStore(options = {}) {
   }
 
   const db = new DatabaseSync(databasePath);
+  if (databasePath !== ':memory:') fs.chmodSync(databasePath, 0o600);
   db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;');
   db.exec(`
     CREATE TABLE IF NOT EXISTS customer_profiles (
@@ -71,17 +72,18 @@ function createCustomerMemoryStore(options = {}) {
 
   function recordMessage(jid, role, content, metadata = {}) {
     if (!jid || !['user', 'assistant'].includes(role)) return false;
-    const text = String(content || '').trim();
-    if (!text || containsSensitiveData(text)) return false;
 
     const timestamp = Number.isFinite(metadata.createdAt) ? metadata.createdAt : clock();
     const name = role === 'user' && typeof metadata.name === 'string'
       ? metadata.name.trim().slice(0, 100)
       : null;
 
-    if (role === 'user') {
-      upsertProfile.run(jid, name, timestamp);
-    } else {
+    if (role === 'user') upsertProfile.run(jid, name, timestamp);
+
+    const text = String(content || '').trim();
+    if (!text || containsSensitiveData(text)) return false;
+
+    if (role === 'assistant') {
       db.prepare(`
         INSERT INTO customer_profiles (jid, name, last_chat_at)
         VALUES (?, NULL, ?)
@@ -121,23 +123,23 @@ function createCustomerMemoryStore(options = {}) {
 
   function setCustomerName(jid, name) {
     const value = String(name || '').trim().slice(0, 100);
-    if (!jid || !value || containsSensitiveData(value)) return false;
-    const profile = getProfile(jid);
-    if (!profile) return false;
+    if (!jid || !value || containsSensitiveData(value) || !getProfile(jid)) return false;
     db.prepare('UPDATE customer_profiles SET name = ? WHERE jid = ?').run(value, jid);
     return true;
   }
 
+  function deleteCustomer(jid) {
+    if (!jid) return false;
+    return db.prepare('DELETE FROM customer_profiles WHERE jid = ?').run(jid).changes > 0;
+  }
+
   function cleanupExpired(now = clock()) {
-    const messagesBefore = now - MESSAGE_RETENTION_MS;
-    const profilesBefore = now - PROFILE_RETENTION_MS;
     const removeMessages = db.prepare('DELETE FROM conversation_messages WHERE created_at < ?');
     const removeProfiles = db.prepare('DELETE FROM customer_profiles WHERE last_chat_at < ?');
-    const transaction = db.createSession ? null : null;
     db.exec('BEGIN');
     try {
-      const messages = removeMessages.run(messagesBefore).changes;
-      const profiles = removeProfiles.run(profilesBefore).changes;
+      const messages = removeMessages.run(now - MESSAGE_RETENTION_MS).changes;
+      const profiles = removeProfiles.run(now - PROFILE_RETENTION_MS).changes;
       db.exec('COMMIT');
       return { messages, profiles };
     } catch (error) {
@@ -155,6 +157,7 @@ function createCustomerMemoryStore(options = {}) {
     getContext,
     getProfile,
     setCustomerName,
+    deleteCustomer,
     cleanupExpired,
     close,
     databasePath,
