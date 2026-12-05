@@ -2,21 +2,19 @@ const OpenAI = require('openai');
 const dotenv = require('dotenv');
 const path = require('node:path');
 const { PACKAGES } = require('./packageService');
-const { createAiSessionStore } = require('./aiSessionStore');
+const { createCustomerMemoryStore } = require('./customerMemoryStore');
 const { logBot } = require('./systemLog');
 
 dotenv.config();
 
 const FALLBACK_MESSAGE =
   'Maaf, layanan AI sedang mengalami kendala. Silakan coba kembali beberapa saat lagi atau hubungi admin NFShark.';
-const MAX_HISTORY = 10;
-const SESSION_TIMEOUT_MS = 3 * 60 * 1000;
+const CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_CONFIG = {
   apiKey: process.env.OPENAI_API_KEY || '',
   baseURL: process.env.OPENAI_BASE_URL || 'https://api.freeaiapikey.com/v1',
   model: process.env.OPENAI_MODEL || 'openai/gpt-6.2-sol',
   timeoutMs: 15000,
-  sessionTimeoutMs: SESSION_TIMEOUT_MS,
 };
 
 function createSystemPrompt() {
@@ -41,12 +39,15 @@ function createAiService(options = {}) {
     : config.apiKey
       ? new OpenAI({ apiKey: config.apiKey, baseURL: config.baseURL, timeout: config.timeoutMs })
       : null;
-  const sessionStore = options.sessionStore || createAiSessionStore({
-    directory: path.resolve(process.cwd(), 'log', 'sesi'),
-    timeoutMs: config.sessionTimeoutMs,
+  const memoryStore = options.memoryStore || createCustomerMemoryStore({
+    databasePath: options.databasePath || process.env.CUSTOMER_MEMORY_DB_PATH
+      || path.resolve(process.cwd(), 'data', 'customer-memory.sqlite'),
+    timeZone: options.timeZone || process.env.CUSTOMER_MEMORY_TIME_ZONE || 'Asia/Jakarta',
+    clock: options.clock,
   });
   const logger = options.log || logBot;
   const queues = new Map();
+  let cleanupTimer = null;
 
   async function writeLog(event, jid, details = {}) {
     try {
@@ -70,17 +71,15 @@ function createAiService(options = {}) {
 
       let history = [];
       try {
-        history = sessionStore.load(jid).filter((entry) =>
-          (entry.role === 'user' || entry.role === 'assistant') && typeof entry.content === 'string'
-        ).slice(-MAX_HISTORY);
+        history = memoryStore.getContext(jid);
       } catch {
-        await writeLog('ai_session_read_failed', jid, {});
+        await writeLog('customer_memory_read_failed', jid, {});
       }
 
+      // The current incoming text is already stored by messageHandler before this call.
       const messages = [
         { role: 'system', content: systemPrompt || createSystemPrompt() },
         ...history,
-        { role: 'user', content: prompt },
       ];
 
       try {
@@ -93,16 +92,6 @@ function createAiService(options = {}) {
         if (!answer) {
           await writeLog('ai_response_empty', jid, {});
           return null;
-        }
-
-        try {
-          sessionStore.save(jid, [
-            ...history,
-            { role: 'user', content: prompt },
-            { role: 'assistant', content: answer },
-          ].slice(-MAX_HISTORY));
-        } catch {
-          await writeLog('ai_session_write_failed', jid, {});
         }
         return answer;
       } catch (error) {
@@ -122,30 +111,76 @@ function createAiService(options = {}) {
     }
   }
 
-  async function ready() {
+  function recordIncomingMessage(jid, content, name) {
     try {
-      sessionStore.cleanupExpired?.();
+      return memoryStore.recordMessage(jid, 'user', content, { name });
     } catch {
-      // Stale session cleanup is best-effort.
+      void writeLog('customer_memory_write_failed', jid, {});
+      return false;
+    }
+  }
+
+  function recordOutgoingMessage(jid, content) {
+    try {
+      return memoryStore.recordMessage(jid, 'assistant', content);
+    } catch {
+      void writeLog('customer_memory_write_failed', jid, {});
+      return false;
+    }
+  }
+
+  function ready() {
+    try {
+      memoryStore.cleanupExpired();
+    } catch {
+      // Cleanup is best-effort; a database error must not stop the bot.
+    }
+    if (!cleanupTimer) {
+      cleanupTimer = setInterval(() => {
+        try {
+          memoryStore.cleanupExpired();
+        } catch {
+          // Retry on the next daily run.
+        }
+      }, CLEANUP_INTERVAL_MS);
+      cleanupTimer.unref?.();
     }
   }
 
   function dispose() {
     queues.clear();
-    sessionStore.dispose?.();
+    if (cleanupTimer) clearInterval(cleanupTimer);
+    cleanupTimer = null;
+    memoryStore.close?.();
   }
 
-  return { getReply, ready: ready(), dispose, sessionStore };
+  ready();
+
+  return {
+    getReply,
+    ready,
+    dispose,
+    memoryStore,
+    recordIncomingMessage,
+    recordOutgoingMessage,
+  };
 }
 
 const defaultService = createAiService();
 
 module.exports = {
   FALLBACK_MESSAGE,
-  MAX_HISTORY,
-  SESSION_TIMEOUT_MS,
+  CLEANUP_INTERVAL_MS,
   createAiService,
   getReply: defaultService.getReply,
   askAI: async ({ jid, prompt, systemPrompt }) => defaultService.getReply(jid, prompt, systemPrompt),
-  clearHistory: (jid) => defaultService.sessionStore.clear(jid),
+  recordIncomingMessage: defaultService.recordIncomingMessage,
+  recordOutgoingMessage: defaultService.recordOutgoingMessage,
+  memoryStore: defaultService.memoryStore,
+  clearHistory: (jid) => {
+    // Individual early deletion is intentionally not exposed until its customer-facing flow is approved.
+    const db = defaultService.memoryStore;
+    if (!db) return false;
+    return db.deleteCustomer?.(jid) || false;
+  },
 };
