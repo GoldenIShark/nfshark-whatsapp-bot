@@ -70,6 +70,13 @@ function createCustomerMemoryStore(options = {}) {
     VALUES (?, ?, ?, ?, ?)
   `);
 
+  function touchCustomer(jid, name, timestamp = clock()) {
+    if (!jid) return false;
+    const safeName = typeof name === 'string' ? name.trim().slice(0, 100) : null;
+    upsertProfile.run(jid, safeName, timestamp);
+    return true;
+  }
+
   function recordMessage(jid, role, content, metadata = {}) {
     if (!jid || !['user', 'assistant'].includes(role)) return false;
 
@@ -78,7 +85,7 @@ function createCustomerMemoryStore(options = {}) {
       ? metadata.name.trim().slice(0, 100)
       : null;
 
-    if (role === 'user') upsertProfile.run(jid, name, timestamp);
+    if (role === 'user') touchCustomer(jid, name, timestamp);
 
     const text = String(content || '').trim();
     if (!text || containsSensitiveData(text)) return false;
@@ -154,6 +161,7 @@ function createCustomerMemoryStore(options = {}) {
 
   return {
     recordMessage,
+    touchCustomer,
     getContext,
     getProfile,
     setCustomerName,
