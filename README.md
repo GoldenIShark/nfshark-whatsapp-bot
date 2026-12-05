@@ -8,7 +8,7 @@ Bot WhatsApp dan layanan AI untuk pelanggan NFShark, dibangun dengan Node.js dan
 
 | Komponen | Versi |
 |---|---|
-| Node.js | 22.x (wajib, lihat `.nvmrc`) |
+| Node.js | 22.13.x atau lebih baru dalam major 22 (wajib, lihat `.nvmrc`) |
 | npm | 10.x |
 | Sistem operasi | Ubuntu 22.04 atau lebih baru (diuji di Ubuntu 26.04 LTS, arsitektur aarch64) |
 | Memori | Disarankan minimal 2 GB RAM, ditambah swap |
@@ -105,6 +105,26 @@ Pilih metode login:
 - **2 (kode pairing):** masukkan nomor WhatsApp dengan kode negara tanpa `+`, contoh `628123456789`. Bot akan menampilkan kode 8 digit. Di HP, buka **WhatsApp > Perangkat tertaut > Tautkan perangkat > Tautkan dengan nomor telepon**, lalu masukkan kode tersebut.
 
 Setelah terhubung, terminal menampilkan `Bot tersambung!`. Sesi disimpan di folder `auth_info/`, jadi tidak perlu login ulang kecuali folder itu dihapus.
+
+## Memori pelanggan
+
+Bot menyimpan teks percakapan pelanggan secara lokal menggunakan SQLite:
+
+- Riwayat pesan disimpan selama 30 hari.
+- Profil pelanggan (nama profil WhatsApp yang diberikan pelanggan dan waktu chat terakhir) disimpan selama 60 hari sejak chat terakhir.
+- Konteks AI mengambil 10–24 pesan dari hari ini. Jika pesan hari ini kurang dari 10, bot mengambil 10 pesan terakhir lintas hari.
+- Pembersihan otomatis berjalan saat bot mulai dan selanjutnya setiap 24 jam.
+- Teks yang terdeteksi berisi kredensial, kode OTP/PIN, atau nomor kartu/rekening tidak dimasukkan ke riwayat.
+- Database default berada di `data/customer-memory.sqlite`; folder database tidak masuk Git.
+
+Opsional, atur lokasi database dan zona waktu melalui environment:
+
+```dotenv
+CUSTOMER_MEMORY_DB_PATH=/lokasi/penyimpanan-persisten/customer-memory.sqlite
+CUSTOMER_MEMORY_TIME_ZONE=Asia/Jakarta
+```
+
+**Penting untuk hosting:** gunakan disk/volume persisten yang dipasang ke lokasi database. Penyimpanan filesystem sementara dapat menghilangkan database saat instance diganti atau dideploy ulang. Pilihan hosting dan volume persisten perlu dipastikan sebelum bot dipindahkan ke layanan hosting.
 
 ## Menguji bot
 
