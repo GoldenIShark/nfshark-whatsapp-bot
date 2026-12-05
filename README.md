@@ -8,13 +8,13 @@ Bot WhatsApp dan layanan AI untuk pelanggan NFShark, dibangun dengan Node.js dan
 
 | Komponen | Versi |
 |---|---|
-| Node.js | 22.13.x atau lebih baru dalam major 22 (wajib, lihat `.nvmrc`) |
+| Node.js | 22.5.0 atau lebih baru (wajib; lihat `.nvmrc` untuk versi Node 22 yang direkomendasikan) |
 | npm | 10.x |
 | Sistem operasi | Ubuntu 22.04 atau lebih baru (diuji di Ubuntu 26.04 LTS, arsitektur aarch64) |
 | Memori | Disarankan minimal 2 GB RAM, ditambah swap |
 | Akun | Nomor WhatsApp untuk ditautkan, dan API key untuk layanan AI |
 
-Daftar versi library lengkap ada di `spesifikasi-perangkat-dan-library.md` dan `daftar-library.txt`.
+Versi minimum Node.js ditetapkan di `package.json` melalui `engines.node: ">=22.5"`. npm akan menampilkan peringatan `EBADENGINE` jika versi Node.js tidak memenuhi persyaratan tersebut. Daftar versi library lengkap ada di `spesifikasi-perangkat-dan-library.md` dan `daftar-library.txt`.
 
 ## Instalasi
 
@@ -49,7 +49,7 @@ nvm use 22
 node -v
 ```
 
-Pastikan keluarannya `v22.x`. Versi lain tidak didukung, karena dependensi `openai` mensyaratkan Node 22 atau lebih baru.
+Pastikan versinya minimal `v22.5.0`. File `.nvmrc` memilih jalur Node.js 22 untuk lingkungan pengembangan proyek.
 
 ### 3. Unduh proyek
 
@@ -164,4 +164,3 @@ Perintah ini memeriksa sintaks semua file utama tanpa menjalankan bot.
 ## Lisensi
 
 Proyek ini berlisensi MIT. Lihat berkas [LICENSE](LICENSE).
-
