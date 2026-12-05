@@ -9,7 +9,7 @@ const MAX_CONTEXT_MESSAGES = 24;
 
 function containsSensitiveData(text) {
   const value = String(text || '');
-  return /(?:password|kata sandi|passwd|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|\botp\b|kode verifikasi|cvv|cvc|nomor kartu|nomor rekening|\bpin\b)/i.test(value)
+  return /(?:password|kata sandi|passwd|\bsecret\b|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|\btoken\b|\botp\b|kode verifikasi|\bcvv\b|\bcvc\b|nomor kartu|nomor rekening|\bnorek\b|\bpin\b|kartu kredit|kartu debit|payment details|detail pembayaran|data pembayaran|\biban\b|\bswift\b)/i.test(value)
     || /\b(?:\d[ -]*?){13,19}\b/.test(value);
 }
 
