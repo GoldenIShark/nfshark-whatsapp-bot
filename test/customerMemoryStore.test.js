@@ -93,3 +93,29 @@ test('teks yang terdeteksi memuat kredensial atau data pembayaran tidak disimpan
   assert.deepEqual(store.getContext(jid), []);
   assert.ok(store.getProfile(jid));
 });
+
+test('database mempertahankan data setelah koneksi dibuka ulang', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'nfshark-memory-restart-'));
+  const databasePath = path.join(directory, 'memory.sqlite');
+  const jid = '628777777777@s.whatsapp.net';
+  const first = createCustomerMemoryStore({ databasePath, timeZone: 'Asia/Jakarta' });
+  first.recordMessage(jid, 'user', 'Riwayat tetap ada', { name: 'Pelanggan' });
+  first.close();
+
+  const second = createCustomerMemoryStore({ databasePath, timeZone: 'Asia/Jakarta' });
+  assert.deepEqual(second.getContext(jid).map((item) => item.content), ['Riwayat tetap ada']);
+  assert.equal(second.getProfile(jid).name, 'Pelanggan');
+  second.close();
+  fs.rmSync(directory, { recursive: true, force: true });
+});
+
+test('chat non-teks tetap memperbarui waktu aktivitas profil', (t) => {
+  const { store, now, setNow } = setup(t);
+  const jid = '628888888888@s.whatsapp.net';
+  store.touchCustomer(jid, 'Nama pelanggan');
+  const firstChat = store.getProfile(jid).last_chat_at;
+  setNow(now() + 1000);
+  store.touchCustomer(jid);
+  assert.equal(store.getProfile(jid).last_chat_at, firstChat + 1000);
+  assert.equal(store.getProfile(jid).name, 'Nama pelanggan');
+});
