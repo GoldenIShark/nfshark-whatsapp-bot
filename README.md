@@ -22,7 +22,7 @@ Daftar versi library lengkap ada di `spesifikasi-perangkat-dan-library.md` dan `
 
 **Ubuntu biasa atau server:**
 
-```bash
+```text
 sudo apt update
 sudo apt install -y git curl unzip
 ```
