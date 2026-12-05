@@ -8,13 +8,13 @@ Bot WhatsApp dan layanan AI untuk pelanggan NFShark, dibangun dengan Node.js dan
 
 | Komponen | Versi |
 |---|---|
-| Node.js | 22.5.0 atau lebih baru (wajib; lihat `.nvmrc` untuk versi Node 22 yang direkomendasikan) |
+| Node.js | 22.5.0 hingga sebelum 22.6.0 (wajib; lihat `.nvmrc` untuk memilih Node.js 22) |
 | npm | 10.x |
 | Sistem operasi | Ubuntu 22.04 atau lebih baru (diuji di Ubuntu 26.04 LTS, arsitektur aarch64) |
 | Memori | Disarankan minimal 2 GB RAM, ditambah swap |
 | Akun | Nomor WhatsApp untuk ditautkan, dan API key untuk layanan AI |
 
-Versi minimum Node.js ditetapkan di `package.json` melalui `engines.node: ">=22.5"`. npm akan menampilkan peringatan `EBADENGINE` jika versi Node.js tidak memenuhi persyaratan tersebut. Daftar versi library lengkap ada di `spesifikasi-perangkat-dan-library.md` dan `daftar-library.txt`.
+Versi minimum Node.js ditetapkan di `package.json` melalui `engines.node: "~22.5.0"`. npm akan menampilkan peringatan `EBADENGINE` jika versi Node.js tidak memenuhi persyaratan tersebut. Daftar versi library lengkap ada di `spesifikasi-perangkat-dan-library.md` dan `daftar-library.txt`.
 
 ## Instalasi
 
@@ -52,7 +52,7 @@ node -v
 npm -v
 ```
 
-Pastikan `node -v` menampilkan versi `v22.x` dan minimal `v22.5.0`. File `.nvmrc` berisi `22`, sehingga setelah masuk ke direktori proyek, versi yang sama dapat diaktifkan dengan `nvm use`.
+Pastikan `node -v` menampilkan versi `v22.5.x`. Rentang `~22.5.0` menerima patch release pada seri 22.5, tetapi tidak menerima 22.6 atau versi minor berikutnya. File `.nvmrc` berisi `22`; aktifkan Node.js 22 dengan `nvm use 22`.
 
 **Penting untuk server yang sebelumnya memakai Node.js 20:** jalankan `nvm install 22` dan `nvm use 22` pada akun pengguna yang menjalankan bot, lalu pastikan service/process manager (misalnya systemd atau PM2) memakai executable Node.js dari instalasi nvm tersebut. Setelah itu jalankan `node -v` dan `npm ci`, kemudian restart bot. Mengubah `engines` saja tidak mengganti runtime Node.js yang sudah dipakai server.
 
