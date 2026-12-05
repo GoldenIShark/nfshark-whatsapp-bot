@@ -2,11 +2,12 @@ const { sendMainMenu } = require('../services/menuService');
 const packageService = require('../services/packageService');
 const { createConversationSessionManager } = require('../services/conversationSession');
 const { getMessageInput, getRawMessageText } = require('../utils/messageParser');
-const { isWebsiteTopic, isBotPrefix, extractBotQuestion, handleAiMessage } = require('../services/aiHandler');
+const { isWebsiteTopic, isGreeting, isWebsiteBudgetInquiry, isBotPrefix, extractBotQuestion, handleAiMessage } = require('../services/aiHandler');
 const aiMemory = require('../services/aiService');
 const { logBot } = require('../services/systemLog');
 
 const seenMessageIds = new Set();
+const pendingMessageIds = new Set();
 const MAX_SEEN_MESSAGE_IDS = 5000;
 
 async function writeLog(logger, event, jid, details = {}) {
@@ -44,6 +45,7 @@ async function handleMessageUpsert(sock, { messages }, sessionManager, dependenc
   const seenIds = dependencies.seenMessageIds || seenMessageIds;
   for (const msg of messages || []) {
     let from;
+    let pendingKey;
     try {
       if (!msg?.message || msg.key?.fromMe) continue;
 
@@ -54,15 +56,13 @@ async function handleMessageUpsert(sock, { messages }, sessionManager, dependenc
 
       const messageId = msg.key?.id;
       const dedupeKey = messageId ? `${from}:${messageId}` : null;
-      if (dedupeKey && seenIds.has(dedupeKey)) {
+      if (dedupeKey && (seenIds.has(dedupeKey) || pendingMessageIds.has(dedupeKey))) {
         await writeLog(logger, 'message_duplicate_ignored', from);
         continue;
       }
       if (dedupeKey) {
-        seenIds.add(dedupeKey);
-        if (seenIds === seenMessageIds && seenIds.size > MAX_SEEN_MESSAGE_IDS) {
-          seenIds.delete(seenIds.values().next().value);
-        }
+        pendingMessageIds.add(dedupeKey);
+        pendingKey = dedupeKey;
       }
 
       sessionManager?.refresh(from);
@@ -70,9 +70,17 @@ async function handleMessageUpsert(sock, { messages }, sessionManager, dependenc
       const rawText = getRawMessageText(msg.message);
       const incomingText = String(rawText || input.text || '').trim();
       if (incomingText && typeof memory.recordIncomingMessage === 'function') {
-        memory.recordIncomingMessage(from, incomingText, msg.pushName);
+        await memory.recordIncomingMessage(from, incomingText, msg.pushName);
       } else if (typeof memory.touchCustomer === 'function') {
-        memory.touchCustomer(from, msg.pushName);
+        await memory.touchCustomer(from, msg.pushName);
+      }
+
+      // Tandai sebagai sudah diterima hanya setelah upaya penyimpanan riwayat dilakukan.
+      if (dedupeKey) {
+        seenIds.add(dedupeKey);
+        if (seenIds === seenMessageIds && seenIds.size > MAX_SEEN_MESSAGE_IDS) {
+          seenIds.delete(seenIds.values().next().value);
+        }
       }
 
       if (input.selection) {
@@ -105,8 +113,16 @@ async function handleMessageUpsert(sock, { messages }, sessionManager, dependenc
       }
 
       // --- Integrasi AI ---
-      // 1. Topik website/NFShark
-      if (isWebsiteTopic(rawText)) {
+      // Sapaan singkat dijawab langsung tanpa membuka percakapan AI di luar cakupan.
+      if (isGreeting(input.text || rawText)) {
+        await sock.sendMessage(from, {
+          text: 'Halo! Selamat datang di NFShark. Ada yang bisa kami bantu terkait pembuatan website? Ketik *menu* untuk melihat layanan.',
+        });
+        continue;
+      }
+
+      // 1. Topik website/NFShark atau indikasi anggaran untuk pemesanan website
+      if (isWebsiteTopic(rawText) || isWebsiteBudgetInquiry(rawText)) {
         await handleAiMessage({ sock, jid: from, text: rawText.trim() }, {
           aiService: dependencies.aiService,
           logBot: logger,
@@ -131,6 +147,8 @@ async function handleMessageUpsert(sock, { messages }, sessionManager, dependenc
     } catch (err) {
       await writeLog(logger, 'message_processing_failed', from, { errorType: err?.name || 'Error' });
       console.error('Gagal memproses pesan.');
+    } finally {
+      if (pendingKey) pendingMessageIds.delete(pendingKey);
     }
   }
 }
