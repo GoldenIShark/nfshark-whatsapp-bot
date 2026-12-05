@@ -33,7 +33,8 @@ function extractBotQuestion(text) {
   return String(text || '').replace(/^@bot[ \t]+/, '').trim();
 }
 
-async function handleAiMessage({ sock, jid, text }, dependencies = {}) {\n  if (!String(text || '').trim()) return false;
+async function handleAiMessage({ sock, jid, text }, dependencies = {}) {
+  if (!String(text || '').trim()) return false;
   const service = dependencies.aiService || aiService;
   const logger = dependencies.logBot || logBot;
   try {
