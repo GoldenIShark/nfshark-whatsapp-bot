@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createAiService } = require('../src/services/aiService');
 const { handleMessageUpsert } = require('../src/handlers/messageHandler');
+const { handleAiMessage } = require('../src/services/aiHandler');
 
 function createMemoryStore() {
   const messages = [];
@@ -164,4 +165,39 @@ test('unrelated messages without @bot remain ignored', async () => {
   assert.equal(sent.length, 0);
   assert.equal(aiCalls, 0);
   assert.ok(logs.includes('message_out_of_ai_scope_ignored'));
+});
+
+
+test('@bot prefix is removed before an out-of-scope question reaches AI', async () => {
+  const sent = [];
+  let receivedPrompt = '';
+  await handleMessageUpsert(
+    { sendMessage: async (jid, content) => sent.push({ jid, content }) },
+    { messages: [{ key: { remoteJid: '628111111111@s.whatsapp.net', id: 'prefix-1' }, message: { conversation: '@bot halo' } }] },
+    null,
+    {
+      aiService: {
+        recordIncomingMessage: () => true,
+        getReply: async (jid, text) => { receivedPrompt = text; return 'Halo juga.'; },
+      },
+      logBot: async () => {},
+      seenMessageIds: new Set(),
+    },
+  );
+
+  assert.equal(receivedPrompt, 'halo');
+  assert.equal(sent[0].content.text, 'Halo juga.');
+});
+
+test('empty or not-yet-processed input does not trigger the fallback message', async () => {
+  let aiCalls = 0;
+  const sent = [];
+  const handled = await handleAiMessage(
+    { sock: { sendMessage: async (jid, content) => sent.push(content) }, jid: 'customer', text: '   ' },
+    { aiService: { getReply: async () => { aiCalls += 1; return null; } } },
+  );
+
+  assert.equal(handled, false);
+  assert.equal(aiCalls, 0);
+  assert.equal(sent.length, 0);
 });
