@@ -14,6 +14,17 @@ function isWebsiteTopic(text) {
   return website && relatedContext;
 }
 
+function isGreeting(text) {
+  return /^(?:halo|hai|hi|hello|selamat\s+(?:pagi|siang|sore|malam))[!?.,\s]*$/i.test(String(text || '').trim());
+}
+
+function isWebsiteBudgetInquiry(text) {
+  const value = String(text || '').toLowerCase();
+  const mentionsBudget = /\b(?:modal|budget|anggaran|dana|budgeting)\b/.test(value);
+  const mentionsAmount = /(?:rp\s*)?\d+(?:[.,]\d+)?\s*(?:k|rb|ribu|jt|juta)?\b|\b(?:ribu|juta)\b/.test(value);
+  return mentionsBudget && mentionsAmount;
+}
+
 function isBotPrefix(text) {
   return /^@bot[ \t]+\S[\s\S]*$/.test(String(text || ''));
 }
@@ -23,6 +34,7 @@ function extractBotQuestion(text) {
 }
 
 async function handleAiMessage({ sock, jid, text }, dependencies = {}) {
+  if (!String(text || '').trim()) return false;
   const service = dependencies.aiService || aiService;
   const logger = dependencies.logBot || logBot;
   try {
@@ -41,4 +53,4 @@ async function handleAiMessage({ sock, jid, text }, dependencies = {}) {
   }
 }
 
-module.exports = { isWebsiteTopic, isBotPrefix, extractBotQuestion, handleAiMessage };
+module.exports = { isWebsiteTopic, isGreeting, isWebsiteBudgetInquiry, isBotPrefix, extractBotQuestion, handleAiMessage };
