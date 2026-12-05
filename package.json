@@ -3,13 +3,13 @@
   "version": "1.0.0",
   "description": "NFShark WhatsApp Bot",
   "engines": {
-    "node": ">=22 <23"
+    "node": ">=22.13 <23"
   },
   "main": "index.js",
   "type": "commonjs",
   "scripts": {
     "start": "node index.js",
-    "check": "node --check index.js && node --check src/core/startBot.js && node --check src/whatsapp/connection.js && node --check src/handlers/messageHandler.js && node --check src/services/aiService.js && node --check src/services/aiSessionStore.js && node --check src/services/aiHandler.js && node --check src/services/systemLog.js && node --check src/services/packageService.js && node --check src/config/logger.js && node --check src/config/aiConfig.js",
+    "check": "node --check index.js && node --check src/core/startBot.js && node --check src/whatsapp/connection.js && node --check src/handlers/messageHandler.js && node --check src/services/aiService.js && node --check src/services/aiSessionStore.js && node --check src/services/aiHandler.js && node --check src/services/systemLog.js && node --check src/services/packageService.js && node --check src/services/customerMemoryStore.js && node --check src/config/logger.js && node --check src/config/aiConfig.js",
     "test": "node --test"
   },
   "dependencies": {
