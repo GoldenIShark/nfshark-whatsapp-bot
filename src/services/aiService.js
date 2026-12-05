@@ -129,6 +129,15 @@ function createAiService(options = {}) {
     }
   }
 
+  function touchCustomer(jid, name) {
+    try {
+      return memoryStore.touchCustomer(jid, name);
+    } catch {
+      void writeLog('customer_memory_write_failed', jid, {});
+      return false;
+    }
+  }
+
   function ready() {
     try {
       memoryStore.cleanupExpired();
@@ -163,6 +172,7 @@ function createAiService(options = {}) {
     memoryStore,
     recordIncomingMessage,
     recordOutgoingMessage,
+    touchCustomer,
   };
 }
 
