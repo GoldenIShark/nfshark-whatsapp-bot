@@ -71,6 +71,8 @@ async function handleMessageUpsert(sock, { messages }, sessionManager, dependenc
       const incomingText = String(rawText || input.text || '').trim();
       if (incomingText && typeof memory.recordIncomingMessage === 'function') {
         memory.recordIncomingMessage(from, incomingText, msg.pushName);
+      } else if (typeof memory.touchCustomer === 'function') {
+        memory.touchCustomer(from, msg.pushName);
       }
 
       if (input.selection) {
