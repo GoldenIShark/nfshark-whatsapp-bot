@@ -70,8 +70,9 @@ function createAiService(options = {}) {
   function getSafeErrorDetails(error, attempt) {
     const statusCode = Number.isInteger(error?.status) ? error.status : undefined;
     const errorType = typeof error?.name === 'string' ? error.name.slice(0, 80) : 'Error';
-    const code = typeof error?.code === 'string' && /^[A-Z0-9_]{2,40}$/i.test(error.code)
-      ? error.code
+    const rawCode = error?.code || error?.cause?.code;
+    const code = typeof rawCode === 'string' && /^[A-Z0-9_]{2,40}$/i.test(rawCode)
+      ? rawCode
       : '';
     let errorMessage = 'AI request failed';
     if (/timeout|timed.?out/i.test(errorType) || /timeout|timed.?out/i.test(code)) {
@@ -90,10 +91,10 @@ function createAiService(options = {}) {
 
   function isRetryableError(error) {
     const status = Number.isInteger(error?.status) ? error.status : 0;
-    if (status === 429 || (status >= 500 && status <= 599)) return true;
+    if (status === 408 || status === 429 || (status >= 500 && status <= 599)) return true;
     const name = String(error?.name || '');
-    const code = String(error?.code || '');
-    return /timeout|timed.?out|abort/i.test(name)
+    const code = String(error?.code || error?.cause?.code || '');
+    return /timeout|timed.?out|abort|APIConnectionError/i.test(name)
       || /timeout|timed.?out|abort|ECONNRESET|ECONNABORTED|EAI_AGAIN|UND_ERR_CONNECT_TIMEOUT/i.test(code);
   }
 
