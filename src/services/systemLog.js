@@ -5,7 +5,7 @@ const config = require('../config/aiConfig');
 
 const LOG_DIRECTORY = path.resolve(process.cwd(), 'log', 'sistem');
 const LOG_FILE_PATTERN = /^(?:bot|koneksi)-(\d{4}-\d{2}-\d{2})\.log$/;
-const DETAIL_KEYS = ['statusCode', 'errorType', 'attempt', 'state', 'reason'];
+const DETAIL_KEYS = ['statusCode', 'errorType', 'errorMessage', 'attempt', 'state', 'reason'];
 let lastRetentionCheck = '';
 
 function safeId(jid) {
